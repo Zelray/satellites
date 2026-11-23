@@ -20,7 +20,6 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { DEFAULT_CARD_ALT } from '../api/_lib/cardSpec.ts'
 import { placeDescription, placeTitle } from '../api/_lib/share.ts'
-import { placeCardUrl } from '../api/s.ts'
 import { PLACES_VERSION } from '../src/imagery/localPlaces.gen.ts'
 import { PLACE_PREFIX } from '../src/lib/placePage.ts'
 import { directoryPage, homePage, placePage, robotsTxt, sitemapXml } from '../src/seo/pages.ts'
@@ -51,8 +50,16 @@ const cities = readdirSync(join(PLACES, 't')).flatMap((f) => parseCityRows(readF
 const landmarks = parseLandmarkRows(readFileSync(join(PLACES, 'l.txt'), 'utf8'))
 const places = selectPlaces(cities, landmarks, countryName, new Set(CITY_NAMES.map(([name]) => name)))
 
-/** The same words and card an address-bar link to the place unfurls into (api/s.ts). */
-const social = (p: SeoPlace) => ({ title: placeTitle(p), description: placeDescription(p), image: placeCardUrl(origin, p), imageAlt: DEFAULT_CARD_ALT })
+/**
+ * The same words an address-bar link to the place unfurls into (api/s.ts).
+ *
+ * The card is the site's default plate — a photo of Palm Jumeirah, not a picture of the place. That is the
+ * card the Worker used to render per place at /api/og; a deployment without that endpoint (this fork is
+ * served as static files) has no way to draw a per-place card, so every place page points at the bundled
+ * plate instead. The alt text says what the plate shows, so a link preview never claims to be a picture of
+ * the place itself.
+ */
+const social = (p: SeoPlace) => ({ title: placeTitle(p), description: placeDescription(p), image: `${origin}/og-default.png`, imageType: 'image/png' as const, imageAlt: DEFAULT_CARD_ALT })
 
 const dir = join(DIST, PLACE_PREFIX.slice(1))
 rmSync(dir, { recursive: true, force: true })

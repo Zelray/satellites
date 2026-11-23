@@ -84,6 +84,11 @@ export interface PlaceSocial {
   image: string
   /** What the card shows. It is the default card (a photo of Palm Jumeirah), not a picture of the place: say so. */
   imageAlt: string
+  /**
+   * The card's file type. The card the Worker renders at /api/og is a JPEG; a deployment that serves the
+   * bundled PNG plate instead says so, so the tag does not claim a type the file does not have.
+   */
+  imageType?: 'image/png' | 'image/jpeg'
 }
 
 export function placeMeta(origin: string, place: SeoPlace, social: PlaceSocial): HeadMeta {
@@ -92,7 +97,7 @@ export function placeMeta(origin: string, place: SeoPlace, social: PlaceSocial):
     title: pageTitle(place.label),
     description: placeDescription(place),
     canonical: url,
-    social: { ...social, imageType: 'image/jpeg' },
+    social: { ...social, imageType: social.imageType ?? 'image/jpeg' },
     graph: [
       siteNode(origin),
       { '@type': 'WebPage', '@id': `${url}#page`, url, name: pageTitle(place.label), description: placeDescription(place), inLanguage: 'en', isPartOf: { '@id': `${origin}/#site` }, about: { '@id': `${url}#place` } },
