@@ -461,7 +461,10 @@ let namesLoad: Promise<number> | undefined
  * catalog still names nearly everything. Resolves with how many names were filled in (0 for a v1 catalog).
  * Never rejects.
  */
-export function loadCatalogNames(url = '/data/catalog-names.json'): Promise<number> {
+// The data directory on the deploy base (subfolder install): vite inlines BASE_URL ('/' at the origin root).
+const DATA_DIR = `${((import.meta as any).env?.BASE_URL ?? '/')}data/`
+
+export function loadCatalogNames(url = `${DATA_DIR}catalog-names.json`): Promise<number> {
   const st = store
   if (!st || !st.missingNames()) return Promise.resolve(0)
   namesLoad ??= (async () => {
@@ -615,7 +618,7 @@ async function loadWithRetries(url: string): Promise<LoadedCatalog> {
  * `signal` only stops this caller's wait (rejecting with AbortError): the shared download carries on
  * for everyone else (the globe, the HUD, the next report), so one cancelled report can't break them.
  */
-export function loadCatalog(url = '/data/catalog.json', signal?: AbortSignal): Promise<LoadedCatalog> {
+export function loadCatalog(url = `${DATA_DIR}catalog.json`, signal?: AbortSignal): Promise<LoadedCatalog> {
   if (!pending) {
     const p = loadWithRetries(url)
     pending = p

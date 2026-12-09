@@ -20,6 +20,43 @@ export const PLACE_PREFIX = '/place'
 /** The id of a place page's `<script type="application/json">`. */
 export const PLACE_PAGE_ID = 'place-page'
 
+/**
+ * Deploy base for a subfolder install (spacecoastlabs.com/satellites/): vite writes the configured
+ * base into import.meta.env.BASE_URL at build time ('/' at the origin root), and plain Node (build-seo,
+ * the page generator, the tests) sees undefined, which means the root. Read per call so tests can
+ * stub it (vi.stubEnv) instead of freezing it at module load.
+ */
+const rawBase = (): string => ((import.meta as any).env?.BASE_URL as string | undefined) ?? '/'
+
+/** The base with a trailing slash ('/satellites/'), or '/' at the origin root: the prefix every app-owned address lives under. */
+export const siteBase = (): string => {
+  const b = rawBase()
+  if (b === '/' || b === '') return '/'
+  return b.endsWith('/') ? b : `${b}/`
+}
+
+/** The base without a trailing slash ('/satellites'), or '/' at the origin root. */
+export const siteBaseDir = (): string => {
+  const b = siteBase()
+  return b === '/' ? '/' : b.slice(0, -1)
+}
+
+/** `path` (app-owned, root-relative like '/place/x') moved onto the base: '/satellites/place/x'. */
+export const withBase = (path: string): string => {
+  const b = siteBaseDir()
+  return b === '/' ? path : `${b}${path}`
+}
+
+/** `pathname` with the deploy base stripped: the app parses '/satellites/place/x' as '/place/x'. */
+export const stripBase = (pathname: string): string => {
+  const b = siteBaseDir()
+  return b !== '/' && pathname.startsWith(b) ? pathname.slice(b.length) || '/' : pathname
+}
+
+
+
+
+
 /** The <title> of the landing, and of every address that is not a place's. index.html says the same (src/seo/pages.test.ts). */
 export const HOME_TITLE = 'Watched · See every satellite that passed over you this week'
 export const HOME_DESCRIPTION =
@@ -46,8 +83,11 @@ export interface PagePlace {
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-/** Whether `pathname` is a place page's (or the list's): an address the app never writes a search onto. */
-export const isPlacePath = (pathname: string) => pathname === PLACE_PREFIX || pathname.startsWith(`${PLACE_PREFIX}/`)
+/** Whether `pathname` is a place page's (or the list's): an address the app never writes a search onto. The deploy base is stripped first: '/satellites/place/x' is a place page's. */
+export const isPlacePath = (pathname: string) => {
+  const p = stripBase(pathname)
+  return p === PLACE_PREFIX || p.startsWith(`${PLACE_PREFIX}/`)
+}
 
 /** The place in a page's JSON script, checked field by field (the file is ours, but a cached copy may be older). */
 export function parsePagePlace(json: string | null | undefined): PagePlace | undefined {
@@ -92,7 +132,8 @@ export function pagePlace(): PagePlace | undefined {
  */
 export function bootPlace(pathname: string = browser.location?.pathname ?? ''): PagePlace | undefined {
   const page = pagePlace()
-  return page && pathname === page.path ? page : undefined
+  const p = stripBase(pathname)
+  return page && p === page.path ? page : undefined
 }
 
 /** A place as the app holds it: `canonicalLabel` is a curated place's English name while another language shows it. */
@@ -115,7 +156,7 @@ export function isPagePlace(place: NamedSpot, page: PagePlace | undefined): page
  * The path a search or the landing is written onto: the one the visitor is on, except a place page's, which names
  * one place only.
  */
-export const homePath = (pathname: string) => (isPlacePath(pathname) ? '/' : pathname)
+export const homePath = (pathname: string) => (isPlacePath(pathname) ? siteBase() : pathname)
 
 /**
  * The query that names `place` (with `passId` open): `q=<lat>,<lon>&n=<label>[&p=<passId>]`. Coordinates are rounded
@@ -133,7 +174,8 @@ export function placeQuery(place: NamedSpot, passId?: string): string {
 
 /** The address for `place` on screen (with `passId` open). A place page's own place needs no query: its path names it. */
 export function addressOf(place: NamedSpot, passId: string | undefined, page: PagePlace | undefined, pathname: string): string {
-  if (isPagePlace(place, page)) return passId ? `${page.path}?${new URLSearchParams({ p: passId }).toString()}` : page.path
+  if (isPagePlace(place, page))
+    return passId ? `${withBase(page.path)}?${new URLSearchParams({ p: passId }).toString()}` : withBase(page.path)
   return `${homePath(pathname)}?${placeQuery(place, passId)}`
 }
 

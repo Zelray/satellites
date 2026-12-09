@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url'
 import { blockerNames } from './scripts/blockerNames.ts'
 
 export default defineConfig({
+  // The same deploy base as the app build (VITE_SITE_BASE), so the admin page's hashed assets
+  // resolve under a subfolder install too. Default '/' keeps the origin-root layout.
+  base: process.env.VITE_SITE_BASE || '/',
   plugins: [react(), blockerNames()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   publicDir: false,

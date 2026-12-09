@@ -68,7 +68,8 @@ export type TextureStatus =
   | { state: 'ready'; textures: EarthTextures }
   | { state: 'error'; error: Error }
 
-const BASE = '/textures/'
+// The textures directory on the deploy base (import.meta.env.BASE_URL: vite inlines it; plain Node and the tests see '/', the root).
+const BASE = `${((import.meta as any).env?.BASE_URL ?? '/')}textures/`
 export const textureUrl = (map: EarthMap, res: TextureLevel) => `${BASE}earth-${map}-${res}.webp`
 const SIZE: Record<TextureLevel, [number, number]> = { '1k': [1024, 512], '2k': [2048, 1024], '4k': [4096, 2048], '8k': [8192, 4096] }
 /** Rows per uploaded strip: 2 MB per 2k strip on desktops; half that on phones (≤ 8 ms of upload work per frame). */

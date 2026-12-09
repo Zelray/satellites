@@ -30,7 +30,7 @@ import enApp from '@/i18n/en/app'
 import enPlaces from '@/i18n/en/places'
 import { currentLocale, msgs, useLocaleStore } from '@/i18n/runtime'
 import { exonymsReady, onExonymsReady, prefetchExonyms } from '@/imagery'
-import { bootPlace, isPagePlace, pagePlace, pageTitle, type NamedSpot, type PagePlace } from '@/lib/placePage'
+import { bootPlace, isPagePlace, pagePlace, pageTitle, withBase, type NamedSpot, type PagePlace } from '@/lib/placePage'
 import { useApp, type Phase } from '@/state/store'
 import type { Place } from '@/types'
 import { copyName, placeName } from '@/ui/results/placeName'
@@ -96,7 +96,8 @@ function apply(head: Head) {
   const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
   if (!link) return
   // The link is absolute, on the production origin the build wrote (a preview still points at the real site).
-  const href = new URL(head.canonical, link.href).href
+  // The base moves a root-relative canonical onto the subfolder install ('/' -> '/satellites/'); at the root it is a no-op.
+  const href = new URL(withBase(head.canonical), link.href).href
   if (link.href !== href) link.href = href
 }
 

@@ -21,8 +21,11 @@ export const EUMETSAT_WMS = `${EUMETSAT_GEOSERVER}/wms`
  * The site's own cache of Meteosat frames: a place's small picture cut from a stored frame (api/geo.ts), and the
  * frames there are (api/geo-frames.ts). Same origin, whichever host serves the app.
  */
-export const GEO_CUT = '/api/geo'
-export const GEO_FRAMES_LIST = '/api/geo-frames'
+// On the deploy base (a subfolder install): the static deployment's honest 503 backend
+// answers under <base>api/*, never at the origin root.
+const API_DIR = `${((import.meta as any).env?.BASE_URL ?? '/')}api`
+export const GEO_CUT = `${API_DIR}/geo`
+export const GEO_FRAMES_LIST = `${API_DIR}/geo-frames`
 export const PHOTON = 'https://photon.komoot.io'
 /** Open-Meteo's place search (GeoNames): Photon's backup for typed searches (./geocode.ts searchPlaces). */
 export const OPEN_METEO_GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search'

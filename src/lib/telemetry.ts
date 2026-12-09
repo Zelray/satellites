@@ -250,7 +250,8 @@ export function sessionId(): string {
 
 // ── Queue ───────────────────────────────────────────────────────────────────────────────────
 
-export const ENDPOINT = '/api/e'
+// The events beacon rides the deploy base too (a subfolder install 503s it honestly).
+export const ENDPOINT = `${((import.meta as any).env?.BASE_URL ?? '/')}api/e`
 const MAX_BATCH = 50
 const FLUSH_MS = 4000
 const MAX_QUEUE = 200

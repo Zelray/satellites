@@ -103,10 +103,13 @@ function overflightHtml(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        html = html.replaceAll('__SITE_ORIGIN__', origin).replaceAll('__APP_VERSION__', appVersion())
+        html = html
+          .replaceAll('__SITE_ORIGIN__', origin)
+          .replaceAll('__APP_VERSION__', appVersion())
+          .replaceAll('__SITE_BASE__', base)
         // The app's page only: the dev server also serves admin.html (?mock=1), which has no boot language or words.
         if (!/(^|[\\/])index\.html$/.test(ctx.filename)) return html
-        html = withLocaleBoot(html, ctx.bundle ? localePreloads(ctx.bundle, base) : undefined, ctx.bundle ? scriptFonts(ctx.bundle, base) : undefined)
+        html = withLocaleBoot(html, ctx.bundle ? localePreloads(ctx.bundle, base) : undefined, ctx.bundle ? scriptFonts(ctx.bundle, base) : undefined, base)
         const bundle = ctx.bundle
         if (!bundle) return html
         const tags: { tag: string; attrs: Record<string, string | boolean>; injectTo: 'head' }[] = []
@@ -181,7 +184,12 @@ function scriptFonts(bundle: OutputBundle, base: string): Record<string, string[
  * index.html with the boot language script after <meta charset> and the loading screen's words after it. The script
  * is src/i18n/boot.ts's function itself (serialised), so the build and the tests run the same code.
  */
-function withLocaleBoot(html: string, preload: Record<string, string[]> | undefined, fonts: Record<string, string[]> | undefined): string {
+function withLocaleBoot(
+  html: string,
+  preload: Record<string, string[]> | undefined,
+  fonts: Record<string, string[]> | undefined,
+  base: string,
+): string {
   const data: BootData = {
     locales: Object.fromEntries(Object.values(LOCALE_INFO).map((l) => [l.code, [l.script, l.dir, l.listed ? 1 : 0]])),
     ...(preload ? { preload } : {}),
@@ -189,13 +197,18 @@ function withLocaleBoot(html: string, preload: Record<string, string[]> | undefi
   }
   const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c')
   const min = (code: string) => minifySync('boot.js', code, {}).code.trim().replace(/;$/, '')
+  // A place page keeps its own title; under a subfolder install the pathname carries the base first
+  // ('/satellites/place/x'), so the check looks for base + '/place/' (base '' at the root).
+  const placePath = `${base.replace(/\/+$/, '')}${PLACE_PREFIX}/`
+
+
   const boot = `<script>${min(`(${bootLocale.toString()})(${json(data)})`)}</script>`
   const text = Object.fromEntries(Object.entries(BOOT_TEXT).filter(([k]) => k !== 'en'))
   const words =
     `<script>(function(t){var e=t[document.documentElement.lang];if(!e)return;var b=document.getElementById('boot-static');` +
     `if(b){b.setAttribute('aria-label',e.loading);var n=b.querySelector('.bs-note');if(n)n.textContent=e.slow}` +
     // The title is the landing's: a place page keeps its own until the app names the place (src/app/head.ts).
-    `if(location.pathname.indexOf(${json(`${PLACE_PREFIX}/`)})!==0)document.title=e.title})(${json(text)})</script>`
+    `if(location.pathname.indexOf(${json(placePath)})!==0)document.title=e.title})(${json(text)})</script>`
   const charset = /<meta charset="UTF-8" \/>\n/
   if (!charset.test(html) || !html.includes('<!-- boot-text -->')) throw new Error('index.html: missing <meta charset> or <!-- boot-text -->')
   return html.replace(charset, (m) => `${m}    ${boot}\n`).replace('<!-- boot-text -->', words)
@@ -215,6 +228,10 @@ function appVersion(): string {
 }
 
 export default defineConfig({
+  // Subfolder install: VITE_SITE_BASE=/satellites/ moves every asset URL and the inlined
+  // import.meta.env.BASE_URL onto the subfolder. The default '/' keeps the origin-root
+  // install (upstream Watched.) untouched.
+  base: process.env.VITE_SITE_BASE || '/',
   plugins: [react(), overflightHtml(), blockerNames()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // The workers' own bundles (the pixels worker, the engine pool) get the same name check.

@@ -37,6 +37,7 @@ import type { TimelapseFrom } from '@/state/timelapse'
 import { Reticle } from '@/ui/results/Reticle'
 import { Button, Glyph, Kbd, cx, useReducedMotion } from '@/ui/system'
 import { WORDMARK_BOX, WORDMARK_DOT, WORDMARK_PATH } from '../../../api/_lib/wordmark'
+import { siteBase, siteBaseDir } from '@/lib/placePage'
 import { timelapseLink } from './link'
 import { useTimelapseRun, type RunState } from './run'
 import s from './Timelapse.module.css'
@@ -551,7 +552,8 @@ function CopyLink({ place, ready }: { place: TimelapseProps['place']; ready: boo
     return () => clearTimeout(timer)
   }, [copied])
   const press = () => {
-    const url = timelapseLink(location.origin, place)
+    // The link carries the deploy base too: on a subfolder install '/?q=…' alone would land on the host's other site.
+    const url = timelapseLink(`${location.origin}${siteBase() === '/' ? '' : siteBaseDir()}`, place)
     track('timelapse_share', { action: 'link' })
     // A phone's own share sheet when it has one (called inside the press, as Safari requires); else the clipboard.
     const coarse = window.matchMedia?.('(pointer: coarse)').matches

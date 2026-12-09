@@ -166,8 +166,12 @@ export function withRoot(html: string, inner: string, page?: PagePlace): string 
 // ── The text under the app ──────────────────────────────────────────────────────────────────
 
 const link = (href: string, text: string) => `<a href="${esc(href)}">${esc(text)}</a>`
-const placeLink = (p: SeoPlace) => link(`${PLACE_PREFIX}/${p.slug}`, p.label)
-const linkList = (places: readonly SeoPlace[]) => `<ul class="doc-links">${places.map((p) => `<li>${placeLink(p)}</li>`).join('')}</ul>`
+/** `path` (root-relative) on the deploy base: base '/' (the root) changes nothing, '/satellites/' prefixes it. */
+const onBase = (base: string, path: string) => (base === '/' ? path : `${base.replace(/\/$/, '')}${path}`)
+/** The landing's own address on the deploy base: '/' at the root, '/satellites/' under a subfolder. */
+const homeOnBase = (base: string) => base
+const placeLink = (p: SeoPlace, base: string) => link(`${onBase(base, PLACE_PREFIX)}/${p.slug}`, p.label)
+const linkList = (places: readonly SeoPlace[], base: string) => `<ul class="doc-links">${places.map((p) => `<li>${placeLink(p, base)}</li>`).join('')}</ul>`
 
 /** The four labels, in the About page's words (src/ui/results/lib/meta.ts names them). */
 const LABELS: readonly [string, string][] = [
@@ -187,7 +191,7 @@ export function coordinates(lat: number, lon: number): string {
 }
 
 /** The landing, for a reader that runs no JavaScript. `featured` are the places it links to by name. */
-export function homeFallback(featured: readonly SeoPlace[]): string {
+export function homeFallback(featured: readonly SeoPlace[], base = '/'): string {
   return `<main class="doc"><div class="doc-col">
 <noscript><p class="doc-note">Watched computes satellite passes in your browser, so it needs JavaScript. This page says what it does.</p></noscript>
 <h1>Something watched you this week.</h1>
@@ -204,16 +208,16 @@ ${labelsHtml}
 <h2>What it cannot see</h2>
 <p>${esc(LIMITS)}</p>
 <h2>Places</h2>
-${linkList(featured)}
-<p>${link(PLACE_PREFIX, 'Every place with a page')}</p>
+${linkList(featured, base)}
+<p>${link(onBase(base, PLACE_PREFIX), 'Every place with a page')}</p>
 </div></main>`
 }
 
 /** A place page, for a reader that runs no JavaScript. `near` are the pages nearest it. */
-export function placeFallback(place: SeoPlace, near: readonly SeoPlace[]): string {
+export function placeFallback(place: SeoPlace, near: readonly SeoPlace[], base = '/'): string {
   return `<main class="doc"><div class="doc-col">
 <noscript><p class="doc-note">Watched computes satellite passes in your browser, so it needs JavaScript. This page says what it shows for this place.</p></noscript>
-<p class="doc-crumbs">${link('/', 'Watched')} / ${link(PLACE_PREFIX, 'Places')}</p>
+<p class="doc-crumbs">${link(homeOnBase(base), 'Watched')} / ${link(onBase(base, PLACE_PREFIX), 'Places')}</p>
 <h1>${esc(place.label)}: this week’s satellite images and passes</h1>
 <p>Every satellite that passed over ${esc(fullName(place))} in the last 7 days, and the actual pictures they took. The page computes the week’s passes in your browser when it opens, then finds the images in the public archives: Sentinel-2 and Landsat photos, Sentinel-1 radar, and NASA’s and EUMETSAT’s weather imagery.</p>
 <p class="doc-meta">${esc(coordinates(place.lat, place.lon))}</p>
@@ -227,8 +231,8 @@ ${labelsHtml}
 <h2>What it cannot see</h2>
 <p>${esc(LIMITS)}</p>
 <h2>Nearby</h2>
-${linkList(near)}
-<p>${link(PLACE_PREFIX, 'Every place with a page')} · ${link('/', 'Search any other place')}</p>
+${linkList(near, base)}
+<p>${link(onBase(base, PLACE_PREFIX), 'Every place with a page')} · ${link(homeOnBase(base), 'Search any other place')}</p>
 </div></main>`
 }
 
@@ -244,13 +248,13 @@ export const toPagePlace = (p: SeoPlace): PagePlace => ({
 })
 
 /** A place's page: the built index.html (`template`) with its head, its place and its text. */
-export function placePage(template: string, origin: string, place: SeoPlace, near: readonly SeoPlace[], social: PlaceSocial): string {
-  return withRoot(withHead(template, placeMeta(origin, place, social)), placeFallback(place, near), toPagePlace(place))
+export function placePage(template: string, origin: string, place: SeoPlace, near: readonly SeoPlace[], social: PlaceSocial, base = '/'): string {
+  return withRoot(withHead(template, placeMeta(origin, place, social)), placeFallback(place, near, base), toPagePlace(place))
 }
 
 /** The landing: the built index.html with its text. Its head is already the landing's. */
-export function homePage(template: string, origin: string, featured: readonly SeoPlace[]): string {
-  return withRoot(withHead(template, homeMeta(origin)), homeFallback(featured))
+export function homePage(template: string, origin: string, featured: readonly SeoPlace[], base = '/'): string {
+  return withRoot(withHead(template, homeMeta(origin)), homeFallback(featured, base))
 }
 
 // ── The list of places (/place): a page of its own, no app ──────────────────────────────────
@@ -262,6 +266,8 @@ export interface Directory {
   stylesheets: readonly string[]
   /** "US" → "United States" */
   countryName: (cc: string) => string
+  /** The deploy base with a trailing slash ('/satellites/'), or '/' at the origin root: prefixes the page's own links. */
+  base?: string
 }
 
 export const DIRECTORY_TITLE = 'Places · Watched'
@@ -269,6 +275,7 @@ export const DIRECTORY_DESCRIPTION = 'Cities and landmarks with a page on Watche
 
 export function directoryPage(d: Directory): string {
   const url = `${d.origin}${PLACE_PREFIX}`
+  const base = d.base ?? '/'
   const byName = (a: SeoPlace, b: SeoPlace) => a.label.localeCompare(b.label, 'en') || a.slug.localeCompare(b.slug)
   const landmarks = d.places.filter((p) => p.kind === 'landmark').sort(byName)
   const countries = new Map<string, SeoPlace[]>()
@@ -280,7 +287,7 @@ export function directoryPage(d: Directory): string {
   // A namesake is told apart by where it is, as in the search box.
   const names = new Map<string, number>()
   for (const p of d.places) names.set(p.label, (names.get(p.label) ?? 0) + 1)
-  const item = (p: SeoPlace) => `<li>${link(`${PLACE_PREFIX}/${p.slug}`, p.label)}${(names.get(p.label) ?? 0) > 1 && p.sublabel ? ` <span>${esc(p.sublabel.split(', ')[0])}</span>` : ''}</li>`
+  const item = (p: SeoPlace) => `<li>${link(`${onBase(base, PLACE_PREFIX)}/${p.slug}`, p.label)}${(names.get(p.label) ?? 0) > 1 && p.sublabel ? ` <span>${esc(p.sublabel.split(', ')[0])}</span>` : ''}</li>`
   const section = (title: string, places: SeoPlace[]) => `<h2>${esc(title)}</h2>\n<ul class="doc-links">${places.map(item).join('')}</ul>`
   const sections = [...countries.entries()].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, places]) => section(name, places.sort(byName)))
   const graph = [
@@ -305,14 +312,14 @@ export function directoryPage(d: Directory): string {
     <meta property="og:image" content="${esc(d.origin)}/og-default.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">${jsonForScript({ '@context': 'https://schema.org', '@graph': graph })}</script>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="${esc(d.origin)}/favicon.svg" type="image/svg+xml" />
 ${d.stylesheets.map((href) => `    <link rel="stylesheet" href="${esc(href)}" />`).join('\n')}
   </head>
   <body class="doc-page">
     <main class="doc"><div class="doc-col doc-wide">
-<p class="doc-crumbs">${link('/', 'Watched')}</p>
+<p class="doc-crumbs">${link(homeOnBase(base), 'Watched')}</p>
 <h1>Places</h1>
-<p>Each of these has a page that opens straight on it: every satellite that passed over it in the last 7 days, and the actual pictures they took. Anywhere else on Earth, ${link('/', 'search for it')} or drop a pin on the globe.</p>
+<p>Each of these has a page that opens straight on it: every satellite that passed over it in the last 7 days, and the actual pictures they took. Anywhere else on Earth, ${link(homeOnBase(base), 'search for it')} or drop a pin on the globe.</p>
 ${section('Landmarks', landmarks)}
 ${sections.join('\n')}
 </div></main>
